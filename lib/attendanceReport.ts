@@ -54,9 +54,9 @@ export const getDefaultServiceInfo = (): { dayType: DayType; serviceDate: string
 };
 
 /**
- * 날짜 선택/탭 전환 시 예배 날짜 보정
- * - 주일예배(SUN): 선택한 날짜 기준 다음 일요일 (예: 11/22(일) -> 11/29(일), 11/23~28 -> 11/29(일))
- * - 수요예배(WED): 선택한 날짜가 속한 주(일~토)의 수요일
+ * 날짜 선택/탭 전환 시 예배 날짜 보정 (월요일~일요일 한 주 기준)
+ * - 주일예배(SUN): 해당 주의 일요일 (예: 11/22(일) -> 11/22, 11/23(월)~11/29(일) -> 11/29)
+ * - 수요예배(WED): 해당 주의 수요일 (예: 11/23(월)~11/29(일) -> 11/25)
  */
 export const snapDateToDayType = (dateStr: string, dayType: DayType): string => {
   const [y, m, d] = dateStr.split('-').map(Number);
@@ -65,12 +65,11 @@ export const snapDateToDayType = (dateStr: string, dayType: DayType): string => 
   const date = new Date(y, m - 1, d);
   const currentDay = date.getDay(); // 0(일) ~ 6(토)
 
-  if (dayType === 'SUN') {
-    date.setDate(date.getDate() + (7 - currentDay));
-  } else {
-    date.setDate(date.getDate() - currentDay + 3);
-  }
+  // 월요일 = 0, 화 = 1, 수 = 2, 목 = 3, 금 = 4, 토 = 5, 일요일 = 6
+  const mondayBasedDay = (currentDay + 6) % 7;
+  const targetDay = dayType === 'SUN' ? 6 : 2;
 
+  date.setDate(date.getDate() - mondayBasedDay + targetDay);
   return formatDateToYMD(date);
 };
 
