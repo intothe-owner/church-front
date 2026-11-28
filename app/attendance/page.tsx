@@ -8,11 +8,11 @@ import {
   AttendanceOptionItem,
   AttendanceMemberItem,
   getDefaultServiceInfo,
-  calculateWeekNumber,
+  calculateChurchYear,
   snapDateToDayType,
-  getDateByWeekNumber,
   formatAttendanceReport,
 } from '@/lib/attendanceReport';
+import { copyToClipboard } from '@/lib/clipboard';
 
 interface AttendanceResponse {
   success: boolean;
@@ -25,8 +25,8 @@ export default function AttendancePage() {
   const defaults = getDefaultServiceInfo();
   const [dayType, setDayType] = useState<DayType>(defaults.dayType);
   const [serviceDate, setServiceDate] = useState<string>(defaults.serviceDate);
-  const [weekNumber, setWeekNumber] = useState<string>(
-    String(calculateWeekNumber(defaults.serviceDate))
+  const [yearNumber, setYearNumber] = useState<string>(
+    String(calculateChurchYear(defaults.serviceDate))
   );
 
   const [groupId, setGroupId] = useState<number | null>(null);
@@ -75,10 +75,17 @@ export default function AttendancePage() {
   }, [fetchAttendanceData]);
 
   const handleDateChange = (nextDate: string) => {
-   if (!nextDate) return;
+    if (!nextDate) return;
     const snapped = snapDateToDayType(nextDate, dayType);
     setServiceDate(snapped);
-    setWeekNumber(String(calculateWeekNumber(snapped)));
+    setYearNumber(String(calculateChurchYear(snapped)));
+  };
+
+  const handleDayTypeChange = (nextDayType: DayType) => {
+    setDayType(nextDayType);
+    const snapped = snapDateToDayType(serviceDate, nextDayType);
+    setServiceDate(snapped);
+    setYearNumber(String(calculateChurchYear(snapped)));
   };
 
   const handleSelectOption = (memberId: number, option: AttendanceOptionItem) => {
@@ -121,7 +128,7 @@ export default function AttendancePage() {
       });
 
       const generated = formatAttendanceReport({
-        weekNumber,
+        yearNumber,
         serviceDate,
         dayType,
         groupName,
@@ -139,11 +146,11 @@ export default function AttendancePage() {
   };
 
   const handleCopyReport = async () => {
-    try {
-      await navigator.clipboard.writeText(reportText);
+    const ok = await copyToClipboard(reportText);
+    if (ok) {
       setIsCopied(true);
       setTimeout(() => setIsCopied(false), 2000);
-    } catch {
+    } else {
       alert('복사에 실패했습니다. 텍스트를 직접 선택해 복사해 주세요.');
     }
   };
@@ -154,27 +161,7 @@ export default function AttendancePage() {
     )}`;
     window.open(telegramUrl, '_blank', 'noopener,noreferrer');
   };
-  // 주일/수요 탭 변경 시: 현재 날짜가 속한 주의 일요일 또는 수요일로 자동 이동
-  const handleDayTypeChange = (nextDayType: DayType) => {
-    setDayType(nextDayType);
-    const snapped = snapDateToDayType(serviceDate, nextDayType);
-    setServiceDate(snapped);
-    setWeekNumber(String(calculateWeekNumber(snapped)));
-  };
 
-
-  // 주차 번호 입력 시: 해당 주차의 일요일(주일) 또는 수요일(수요) 날짜로 자동 변경
-  const handleWeekNumberChange = (value: string) => {
-    const numeric = value.replace(/[^0-9]/g, '').slice(0, 2);
-    setWeekNumber(numeric);
-
-    const parsedWeek = Number(numeric);
-    if (parsedWeek >= 1 && parsedWeek <= 53) {
-      const currentYear = Number(serviceDate.split('-')[0]) || new Date().getFullYear();
-      const nextDate = getDateByWeekNumber(currentYear, parsedWeek, dayType);
-      setServiceDate(nextDate);
-    }
-  };
   const checkedCount = members.filter((m) => m.option_id !== null).length;
 
   return (
@@ -233,13 +220,13 @@ export default function AttendancePage() {
           </div>
           <div className="w-20">
             <label className="mb-1 block text-[11px] font-medium text-slate-500">
-              주차 번호
+              연도
             </label>
             <input
               type="text"
               inputMode="numeric"
-              value={weekNumber}
-              onChange={(e) => setWeekNumber(e.target.value)}
+              value={yearNumber}
+              onChange={(e) => setYearNumber(e.target.value.replace(/[^0-9]/g, ''))}
               placeholder="43"
               className="h-10 w-full rounded-lg border border-slate-300 px-2.5 text-center text-sm outline-none focus:border-blue-600"
             />

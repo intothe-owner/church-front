@@ -15,6 +15,8 @@ export interface AttendanceMemberItem {
   memo: string;
 }
 
+const CHURCH_BASE_YEAR = 1983; // 2026 -> 43, 2027 -> 44
+
 const formatDateToYMD = (date: Date): string => {
   const yyyy = date.getFullYear();
   const mm = String(date.getMonth() + 1).padStart(2, '0');
@@ -23,23 +25,38 @@ const formatDateToYMD = (date: Date): string => {
 };
 
 /**
+ * 날짜(YYYY-MM-DD) 기준 연도(기수) 계산 (2026년 -> 43, 2027년 -> 44)
+ */
+export const calculateChurchYear = (dateStr: string): number => {
+  const year = Number(dateStr.split('-')[0]) || new Date().getFullYear();
+  return year - CHURCH_BASE_YEAR;
+};
+
+/**
  * 오늘 기준 기본 예배 구분 및 날짜 반환
- * - 수요일이면 수요예배, 그 외에는 이번 주 주일예배(일요일)
+ * - 수요일이면 오늘(수요예배)
+ * - 일요일이면 오늘(주일예배), 그 외 요일이면 다가오는 일요일(주일예배)
  */
 export const getDefaultServiceInfo = (): { dayType: DayType; serviceDate: string } => {
   const now = new Date();
   const day = now.getDay(); // 0: 일, 3: 수
-  const dayType: DayType = day === 3 ? 'WED' : 'SUN';
-  const todayStr = formatDateToYMD(now);
 
-  return {
-    dayType,
-    serviceDate: snapDateToDayType(todayStr, dayType),
-  };
+  if (day === 3) {
+    return { dayType: 'WED', serviceDate: formatDateToYMD(now) };
+  }
+
+  const target = new Date(now);
+  if (day !== 0) {
+    target.setDate(now.getDate() + (7 - day));
+  }
+
+  return { dayType: 'SUN', serviceDate: formatDateToYMD(target) };
 };
 
 /**
- * 선택한 날짜가 속한 주(일~토)의 일요일(SUN) 또는 수요일(WED) 날짜 반환
+ * 날짜 선택/탭 전환 시 예배 날짜 보정
+ * - 주일예배(SUN): 선택한 날짜 기준 다음 일요일 (예: 11/22(일) -> 11/29(일), 11/23~28 -> 11/29(일))
+ * - 수요예배(WED): 선택한 날짜가 속한 주(일~토)의 수요일
  */
 export const snapDateToDayType = (dateStr: string, dayType: DayType): string => {
   const [y, m, d] = dateStr.split('-').map(Number);
@@ -47,57 +64,28 @@ export const snapDateToDayType = (dateStr: string, dayType: DayType): string => 
 
   const date = new Date(y, m - 1, d);
   const currentDay = date.getDay(); // 0(일) ~ 6(토)
-  const targetDay = dayType === 'SUN' ? 0 : 3;
 
-  date.setDate(date.getDate() - currentDay + targetDay);
+  if (dayType === 'SUN') {
+    date.setDate(date.getDate() + (7 - currentDay));
+  } else {
+    date.setDate(date.getDate() - currentDay + 3);
+  }
+
   return formatDateToYMD(date);
-};
-
-/**
- * 날짜(YYYY-MM-DD) 기준 연중 주차 계산 (일요일 시작 기준)
- */
-export const calculateWeekNumber = (dateStr: string): number => {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  if (!y || !m || !d) return 1;
-
-  const date = new Date(y, m - 1, d);
-  const startOfYear = new Date(y, 0, 1);
-  const diffDays = Math.floor((date.getTime() - startOfYear.getTime()) / 86400000);
-  return Math.ceil((diffDays + startOfYear.getDay() + 1) / 7);
-};
-
-/**
- * 연도와 주차 번호, 예배 구분(SUN/WED)으로 해당 주의 일요일 또는 수요일 날짜 계산
- */
-export const getDateByWeekNumber = (
-  year: number,
-  weekNumber: number,
-  dayType: DayType
-): string => {
-  const startOfYear = new Date(year, 0, 1);
-  const firstSundayOffset = -startOfYear.getDay(); // 1월 1일이 속한 주의 일요일
-  const dayOffset = dayType === 'SUN' ? 0 : 3;     // 일요일(0) / 수요일(+3)
-
-  const targetDate = new Date(
-    year,
-    0,
-    1 + firstSundayOffset + (weekNumber - 1) * 7 + dayOffset
-  );
-  return formatDateToYMD(targetDate);
 };
 
 /**
  * 텔레그램 공유용 출석 보고서 텍스트 생성
  */
 export const formatAttendanceReport = ({
-  weekNumber,
+  yearNumber,
   serviceDate,
   dayType,
   groupName,
   options,
   members,
 }: {
-  weekNumber: string;
+  yearNumber: string;
   serviceDate: string;
   dayType: DayType;
   groupName: string;
@@ -109,7 +97,7 @@ export const formatAttendanceReport = ({
   const day = Number(dayStr);
   const serviceTitle = dayType === 'SUN' ? '주일예배' : '수요예배';
 
-  const prefix = weekNumber.trim() ? `${weekNumber.trim()}. ` : '';
+  const prefix = yearNumber.trim() ? `${yearNumber.trim()}. ` : '';
   const titleLine = `${prefix}${month}.${day}. ${serviceTitle}`;
 
   const headerLine = ['구역', '재적', ...options.map((o) => o.short_label || o.label)].join('/');

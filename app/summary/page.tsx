@@ -8,9 +8,11 @@ import {
   AttendanceOptionItem,
   AttendanceMemberItem,
   getDefaultServiceInfo,
-  calculateWeekNumber,
+  calculateChurchYear,
+  snapDateToDayType,
   formatAttendanceReport,
 } from '@/lib/attendanceReport';
+import { copyToClipboard } from '@/lib/clipboard';
 
 type FilterType = 'ALL' | 'SUBMITTED' | 'UNSUBMITTED';
 
@@ -82,6 +84,16 @@ export default function SummaryPage() {
     fetchSummary();
   }, [fetchSummary]);
 
+  const handleDayTypeChange = (nextDayType: DayType) => {
+    setDayType(nextDayType);
+    setServiceDate(snapDateToDayType(serviceDate, nextDayType));
+  };
+
+  const handleDateChange = (nextDate: string) => {
+    if (!nextDate) return;
+    setServiceDate(snapDateToDayType(nextDate, dayType));
+  };
+
   // 특정 구역 클릭 시 상세 내역(보고서 형태) 조회
   const handleOpenGroupDetail = async (group: GroupSummaryItem) => {
     setSelectedGroup(group);
@@ -94,7 +106,7 @@ export default function SummaryPage() {
         `/api/attendances?service_date=${serviceDate}&day_type=${dayType}&group_id=${group.group_id}`
       );
       const report = formatAttendanceReport({
-        weekNumber: String(calculateWeekNumber(serviceDate)),
+        yearNumber: String(calculateChurchYear(serviceDate)),
         serviceDate,
         dayType,
         groupName: data.group.name,
@@ -110,12 +122,12 @@ export default function SummaryPage() {
   };
 
   const handleCopyDetail = async () => {
-    try {
-      await navigator.clipboard.writeText(detailText);
+    const ok = await copyToClipboard(detailText);
+    if (ok) {
       setIsCopied(true);
       setTimeout(() => setIsCopied(false), 2000);
-    } catch {
-      alert('복사에 실패했습니다.');
+    } else {
+      alert('복사에 실패했습니다. 텍스트를 직접 선택해 복사해 주세요.');
     }
   };
 
@@ -155,7 +167,7 @@ export default function SummaryPage() {
       <div className="grid grid-cols-2 border-b border-slate-200 bg-white">
         <button
           type="button"
-          onClick={() => setDayType('SUN')}
+          onClick={() => handleDayTypeChange('SUN')}
           className={`py-3 text-sm font-semibold transition ${
             dayType === 'SUN'
               ? 'border-b-2 border-blue-600 text-blue-600'
@@ -166,7 +178,7 @@ export default function SummaryPage() {
         </button>
         <button
           type="button"
-          onClick={() => setDayType('WED')}
+          onClick={() => handleDayTypeChange('WED')}
           className={`py-3 text-sm font-semibold transition ${
             dayType === 'WED'
               ? 'border-b-2 border-blue-600 text-blue-600'
@@ -186,7 +198,7 @@ export default function SummaryPage() {
           <input
             type="date"
             value={serviceDate}
-            onChange={(e) => setServiceDate(e.target.value)}
+            onChange={(e) => handleDateChange(e.target.value)}
             className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-blue-600"
           />
         </section>
