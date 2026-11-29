@@ -156,6 +156,13 @@ export default function AttendancePage() {
   };
 
   const handleShareTelegram = () => {
+    const androidBridge = (window as any).Android;
+    if (androidBridge && typeof androidBridge.shareTelegram === 'function') {
+      androidBridge.shareTelegram(reportText);
+      return;
+    }
+
+    // 일반 웹 브라우저(PC/모바일 사파리 등) 접속 시 기존 방식 사용
     const telegramUrl = `https://t.me/share/url?url=%20&text=${encodeURIComponent(
       reportText
     )}`;
